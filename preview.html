@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pear Folk Engine — Live Preview</title>
+  <style>
+    :root {
+      --bg: #0c0d11;
+      --panel: rgba(18, 20, 26, 0.9);
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --gold: #eab308;
+      --gold-dim: rgba(234, 179, 8, 0.18);
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #stageWrap {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at center, #181b24 0%, #090a0e 100%);
+    }
+    #canvasBox {
+      position: relative; width: 100%; height: 100%;
+      transition: width 0.2s, height 0.2s;
+    }
+    #canvasBox.shorts {
+      aspect-ratio: 9 / 16;
+      height: min(100vh, 100%);
+      width: auto;
+      max-width: 100vw;
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.75);
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    /* Top HUD */
+    #topBar {
+      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 20;
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between;
+      pointer-events: none;
+    }
+    .hudGroup { display: flex; flex-wrap: wrap; gap: 6px; pointer-events: auto; align-items: center; }
+    .pill {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 999px;
+      padding: 5px 10px; font-size: 11px; color: var(--text); backdrop-filter: blur(8px);
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .pill b { color: var(--gold); font-weight: 700; }
+    #sfxPill { max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Error Toast */
+    #errBox {
+      display: none; position: fixed; top: 54px; left: 10px; right: 10px; z-index: 50;
+      background: rgba(127, 29, 29, 0.96); border: 1px solid #f87171; border-radius: 10px;
+      padding: 10px 12px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px;
+      color: #fee2e2; max-height: 40vh; overflow: auto; white-space: pre-wrap;
+    }
+
+    /* Bottom Dock */
+    #dock {
+      position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 25;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 8px 10px; backdrop-filter: blur(12px);
+      display: flex; flex-direction: column; gap: 7px;
+      max-width: 760px; margin: 0 auto;
+    }
+    #dock.collapsed .dockBody { display: none; }
+    .row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .scrollRow {
+      display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .scrollRow::-webkit-scrollbar { display: none; }
+
+    button {
+      background: rgba(255, 255, 255, 0.07); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 9px; font-size: 11px; font-weight: 600; cursor: pointer;
+      white-space: nowrap; transition: background 0.12s, border-color 0.12s;
+    }
+    button:active { transform: scale(0.97); }
+    button.active {
+      background: var(--gold-dim); border-color: var(--gold); color: #fef08a;
+    }
+    button.actionBtn {
+      background: rgba(234, 179, 8, 0.16); border-color: rgba(234, 179, 8, 0.5); color: #fde047;
+    }
+    button.dangerBtn {
+      background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5;
+    }
+    input[type="range"] { flex: 1; accent-color: var(--gold); min-width: 90px; }
+    .timeLbl { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); min-width: 72px; text-align: right; }
+
+    /* Contact Sheet Modal */
+    #sheetModal {
+      display: none; position: fixed; inset: 0; z-index: 60;
+      background: rgba(8, 9, 12, 0.94); padding: 14px; overflow-y: auto;
+    }
+    #sheetHead {
+      display: flex; justify-content: space-between; align-items: center;
+      max-width: 1100px; margin: 0 auto 12px;
+    }
+    #sheetGrid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 10px; max-width: 1100px; margin: 0 auto;
+    }
+    .stillCard {
+      background: #14161d; border: 1px solid var(--border); border-radius: 10px;
+      overflow: hidden; font-size: 11px;
+    }
+    .stillCard img { display: block; width: 100%; height: auto; }
+    .stillMeta { padding: 6px 8px; display: flex; justify-content: space-between; color: var(--muted); }
+    .stillMeta b { color: var(--gold); }
+  </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="stageWrap">
+    <div id="canvasBox" class="shorts">
+      <canvas id="c"></canvas>
+    </div>
+  </div>
+
+  <div id="topBar">
+    <div class="hudGroup">
+      <span class="pill"><b>PEAR FOLK</b> <span id="presetLbl">Loading...</span></span>
+      <span class="pill" id="fpsLbl">-- fps</span>
+    </div>
+    <div class="hudGroup">
+      <span class="pill" id="sfxPill">SFX: <b>idle</b></span>
+      <button id="btnCollapse">Hide UI</button>
+    </div>
+  </div>
+
+  <div id="errBox"></div>
+
+  <div id="dock">
+    <div class="row">
+      <button id="btnPlay" class="active">Pause</button>
+      <button id="btnReplay">Replay</button>
+      <input id="scrubber" type="range" min="0" max="179" value="0" />
+      <span class="timeLbl" id="timeLbl">0.00s · f0</span>
+    </div>
+
+    <div class="dockBody">
+      <div class="scrollRow" id="presetBar"></div>
+      <div class="scrollRow" id="actionBar" style="margin-top:6px;"></div>
+      <div class="row" style="margin-top:6px; justify-content:space-between;">
+        <div class="row">
+          <button id="btnCam" class="active">Cam: Scripted</button>
+          <button id="btnGuard" class="active">No-Clip: ON</button>
+          <button id="btnAspect" class="active">9:16 Shorts</button>
+        </div>
+        <button id="btnSheet" class="actionBtn">Contact Sheet</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="sheetModal">
+    <div id="sheetHead">
+      <div class="pill"><b>CONTACT SHEET</b> · Deterministic Director Stills</div>
+      <button id="btnCloseSheet" class="dangerBtn">Close</button>
+    </div>
+    <div id="sheetGrid"></div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { createRenderer, PuffSystem, WorldPhysics, PearFolk, Cast } from './engine.js';
+    import { createDirector } from './director.js';
+    import { createWorld, buildStreetSet, buildHarborSet, buildDeskRoomSet, buildGagStage, SCALE } from './world.js';
+    import {
+      installMolassesProps,
+      makeBlueprint,
+      makeBucket,
+      makePaintBrush,
+      makePaintCan,
+      makeClock1240,
+      makeCard,
+    } from './props.js';
+
+    /* ─── On-screen error reporter (crucial for phone testing) ─── */
+    const errBox = document.getElementById('errBox');
+    function showError(msg) {
+      errBox.style.display = 'block';
+      errBox.textContent += (errBox.textContent ? '\n\n' : '') + msg;
+    }
+    window.addEventListener('error', (e) => showError(`Error: ${e.message}\n${e.filename}:${e.lineno}`));
+    window.addEventListener('unhandledrejection', (e) => showError(`Promise Rejection: ${e.reason?.stack || e.reason}`));
+
+    /* ─── Core Setup ─── */
+    const canvasBox = document.getElementById('canvasBox');
+    const canvas = document.getElementById('c');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(46, 9 / 16, 0.1, 1500);
+    const renderer = createRenderer({ canvas, width: 540, height: 960, exposure: 1.2, pixelRatio: Math.min(window.devicePixelRatio || 1, 2) });
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(0, 1.3, 0);
+
+    const puffs = new PuffSystem(scene, 700, 1919);
+    const physics = new WorldPhysics({ groundY: 0 }).attach(scene);
+    const cast = new Cast(puffs);
+    const world = createWorld(scene, { renderer, puffs, physics, seed: 1919 });
+
+    const street = buildStreetSet(world, {
+      name: 'streetSet',
+      gapSlot: { x0: -76, x1: -12, fence: false },
+      hasElTrain: true,
+      seed: 1919,
+    });
+    const harbor = buildHarborSet(world, {
+      name: 'harborSet',
+      factorySigns: ['HARBOR FOUNDRY', 'SUGAR WORKS', 'CARIBBEAN DOCKS'],
+      hasShip: true,
+      seed: 1919,
+    });
+    const room = buildDeskRoomSet(world, {
+      name: 'deskRoomSet',
+      documentTitle: 'FINDINGS OF THE COURT',
+      documentSubtitle: 'Boston Molasses Inquiry, 1919',
+      stampText: 'LIABLE',
+      stampColor: '#D7263D',
+      showCash: true,
+      seed: 1919,
+    });
+    const gag = buildGagStage(world, { name: 'gagStage', seed: 1919 });
+    const P = installMolassesProps(world, { street, harbor, gag, seed: 1919 });
+
+    /* ─── Test Cast (attached per set so hidden sets auto-pause) ─── */
+    const hero = cast.add(new PearFolk({ seed: 'hero_1919', sex: 'male', bodyType: 'default', hat: 'flat_cap', outfit: 'overcoat' }));
+    const treasurer = cast.add(new PearFolk({ seed: 'treasurer', sex: 'male', bodyType: 'round', hat: 'bowler_hat', facialHair: 'mustache' }));
+    const kid1 = cast.add(new PearFolk({ seed: 'kid_a', sex: 'male', bodyType: 'slim', hat: 'flat_cap', scale: 0.78 }));
+    const painter = cast.add(new PearFolk({ seed: 'painter', sex: 'male', bodyType: 'stocky', hat: 'flat_cap', outfit: 'jacket' }));
+    const firefighter = cast.add(new PearFolk({ seed: 'fire_31', sex: 'male', bodyType: 'broad', hat: 'flat_cap', coat: '#1F2A44' }));
+    const rescuer = cast.add(new PearFolk({ seed: 'rescuer', sex: 'male', bodyType: 'default', hat: 'none' }));
+    [hero, treasurer, kid1, painter, firefighter, rescuer].forEach((f) => street.group.add(f.root));
+
+    // Street loose comedy props
+    const paintCan = makePaintCan();
+    paintCan.position.set(-49.2, 0, -17.3);
+    street.group.add(paintCan);
+
+    const clock1240 = makeClock1240({ radius: 0.45, tick: true });
+    clock1240.position.set(-46, 3.2, -16);
+    clock1240.visible = false;
+    street.group.add(clock1240);
+
+    const sabotageCard = makeCard('sabotage');
+    sabotageCard.position.set(-49.2, 2.5, -13.8);
+    sabotageCard.visible = false;
+    street.group.add(sabotageCard);
+
+    // Harbor cast (2 card players on crates + 1 dockhand for water test)
+    const cardP1 = cast.add(new PearFolk({ seed: 'dock_1', sex: 'male', bodyType: 'pear', hat: 'flat_cap', outfit: 'overcoat' }));
+    const cardP2 = cast.add(new PearFolk({ seed: 'dock_2', sex: 'male', bodyType: 'broad', hat: 'bowler_hat', outfit: 'overcoat' }));
+    const diver = cast.add(new PearFolk({ seed: 'diver', sex: 'male', bodyType: 'slim', hat: 'none', outfit: 'jacket' }));
+    [cardP1, cardP2, diver].forEach((f) => harbor.group.add(f.root));
+
+    // Court cast
+    const judge = cast.add(new PearFolk({ seed: 'judge', sex: 'male', bodyType: 'stocky', hat: 'none', coat: '#24252C', faceStyle: 'older' }));
+    room.group.add(judge.root);
+
+    // Gag cast
+    const gagHero = cast.add(new PearFolk({ seed: 'hero_1919', sex: 'male', bodyType: 'default', hat: 'flat_cap', outfit: 'overcoat' }));
+    gag.group.add(gagHero.root);
+
+    /* ─── UI State & Camera Mode ─── */
+    let camMode = 'scripted'; // 'scripted' | 'orbit'
+    let guardOn = true;
+    let playing = true;
+    let activePresetIdx = 0;
+
+    function resetStreetCastVisibility(list) {
+      [hero, treasurer, kid1, painter, firefighter, rescuer].forEach((f) => {
+        f.root.visible = list.includes(f);
+        f.unequipProp('left');
+        f.unequipProp('right');
+      });
+      clock1240.visible = false;
+      sabotageCard.visible = false;
+    }
+
+    function wrapCam(scriptedFrom, scriptedTo, scriptedLook, shake = null) {
+      return (u) => {
+        if (camMode === 'orbit') {
+          if (!guardOn) return null; // full free orbit
+          return { pos: camera.position.clone(), look: controls.target.clone() };
+        }
+        const p0 = new THREE.Vector3(...scriptedFrom);
+        const p1 = new THREE.Vector3(...scriptedTo);
+        const pos = p0.lerp(p1, u);
+        if (!guardOn) {
+          camera.position.copy(pos);
+          const lt = scriptedLook instanceof PearFolk
+            ? scriptedLook.head.getWorldPosition(new THREE.Vector3())
+            : new THREE.Vector3(...scriptedLook);
+          camera.lookAt(lt);
+          return null;
+        }
+        return shake ? { pos, look: scriptedLook, shake } : { pos, look: scriptedLook };
+      };
+    }
+
+    /* ─── 8 Preset Showcase Shots (6s each) ─── */
+    const SHOT_DUR = 6;
+    const BURST_START = 3 * SHOT_DUR;
+    const PRESETS = [
+      {
+        id: '01_street_traffic',
+        label: '1. Street + Car AI',
+        set: 'streetSet',
+        mood: 'bright_morning',
+        defaultCam: { pos: [-4.5, 2.3, 6.2], look: [0, 1.3, -3.5] },
+        cam: wrapCam([-4.5, 2.3, 6.2], [-1.5, 2.2, 5.6], [0, 1.3, -3.5]),
+        enter() {
+          P.resetIntact();
+          world.setTrafficVisible(true);
+          if (street.refs.train) street.refs.train.visible = true;
+          resetStreetCastVisibility([hero, treasurer]);
+          hero.placeAt(-2, 1.8, Math.PI).setAction('idle', { cut: true }).setExpression('calm', false);
+          treasurer.placeAt(1.8, 2.2, 0).setAction('idle', { cut: true }).setExpression('confused', false)
+            .equipProp('right', makeBlueprint({ upsideDown: true }), { grip: 'hold' });
+        },
+        update(u, t, dt) { P.updateProps(dt, t); },
+        actions: [
+          { label: 'Step Into Car Lane', cls: 'actionBtn', fn: () => { hero.walkTo({ x: -2, z: -3.0 }, { speed: 1.5 }); } },
+          { label: 'Back to Sidewalk', fn: () => { hero.walkTo({ x: -2, z: 2.0 }, { speed: 1.6 }); } },
+          { label: 'Hero 180° Sprint', fn: () => { hero.setExpression('panic').sprintTo({ x: 8, z: 2.0 }); } },
+        ],
+      },
+      {
+        id: '02_tank_kids_paint',
+        label: '2. Tank + Kids + Paint',
+        set: 'streetSet',
+        mood: 'tense',
+        defaultCam: { pos: [-46.5, 2.8, -8.5], look: [-51.5, 1.5, -18.5] },
+        cam: wrapCam([-46.5, 2.8, -8.5], [-49.5, 2.5, -10.5], [-51.5, 1.5, -18.5]),
+        enter() {
+          P.resetIntact().setPaintPatch(true);
+          world.setTrafficVisible(false);
+          if (street.refs.train) street.refs.train.visible = true;
+          resetStreetCastVisibility([kid1, painter]);
+          kid1.placeAt(-52.5, -15.4, Math.PI).setAction('crouch', { cycle: 2.8, cut: true }).setExpression('happy', false)
+            .equipProp('left', makeBucket(true), { grip: 'hang' });
+          painter.placeAt(-50.0, -17.1, Math.PI).setAction('talk', { cut: true }).setExpression('happy', false)
+            .equipProp('right', makePaintBrush(), { grip: 'hold' });
+        },
+        update(u, t, dt) { P.updateProps(dt, t); },
+        actions: [
+          { label: 'Toggle Paint Patch', cls: 'actionBtn', fn: () => P.setPaintPatch(!P.paintPatch.visible) },
+          { label: 'Stand Kid Up', fn: () => kid1.setAction('idle') },
+          { label: 'Crouch Kid', fn: () => kid1.setAction('crouch', { cycle: 2.8 }) },
+        ],
+      },
+      {
+        id: '03_wave_sprint',
+        label: '3. 25ft Wave + Sprint',
+        set: 'streetSet',
+        mood: 'bright_morning',
+        hazards: [P.wave],
+        defaultCam: { pos: [4, 2.4, 3.8], look: [-8, 2.6, -2.5] },
+        cam: wrapCam([4, 2.4, 3.8], [16, 2.8, 3.6], hero),
+        enter(ctx, t0) {
+          P.resetIntact().setWaveStyle('molasses').runWave(t0, { x0: -32, x1: 36, speed: 9.5 });
+          world.setTrafficVisible(false);
+          if (street.refs.train) street.refs.train.visible = true;
+          resetStreetCastVisibility([hero]);
+          hero.placeAt(-6, 2.2, Math.PI / 2).setExpression('panic', false).setAction('idle', { cut: true })
+            .sprintTo({ x: 32, z: 2.2 }, { speed: 5.5 });
+        },
+        update(u, t, dt) { P.updateProps(dt, t); },
+        actions: [
+          { label: 'Water Style', cls: 'actionBtn', fn: () => P.setWaveStyle('water') },
+          { label: 'Molasses Style', cls: 'actionBtn', fn: () => P.setWaveStyle('molasses') },
+          { label: 'Re-Run Wave', fn: () => { const t = director.timeOf(director.currentFrame); P.runWave(t, { x0: -32, x1: 36, speed: 9.5 }); } },
+        ],
+      },
+      {
+        id: '04_tank_burst',
+        label: '4. Tank Kaboom + Boss',
+        set: 'streetSet',
+        mood: 'tense',
+        defaultCam: { pos: [-45, 3.8, -5.5], look: [-52, 3.0, -22] },
+        cam: wrapCam(
+          [-45, 3.8, -5.5],
+          [-47, 2.6, -7.2],
+          [-52, 2.6, -21],
+          { at: BURST_START + 1.8, amp: 0.35, dur: 0.35 }
+        ),
+        enter(ctx, t0) {
+          P.resetIntact().popRivets(t0 + 0.5, 0.5);
+          world.setTrafficVisible(false);
+          if (street.refs.train) street.refs.train.visible = true;
+          resetStreetCastVisibility([treasurer]);
+          clock1240.visible = true;
+          sabotageCard.visible = true;
+          treasurer.placeAt(-50.5, -13.6, 0.3).setAction('point', { cut: true }).setExpression('angry', false);
+        },
+        update(u, t, dt) {
+          if (u >= 0.3) {
+            P.setTankState('wrecked').burstAt(BURST_START + 1.8);
+          } else {
+            P.setTankState('intact').popRivets(BURST_START + 0.5, 0.5);
+          }
+          P.updateProps(dt, t);
+        },
+        actions: [
+          { label: 'Trigger BOOM!', cls: 'dangerBtn', fn: () => { const t = director.timeOf(director.currentFrame); P.setTankState('wrecked').burstAt(t); } },
+          { label: 'Reset Intact Tank', fn: () => P.setTankState('intact').clearRivets() },
+        ],
+      },
+      {
+        id: '05_aftermath_flood',
+        label: '5. Engine 31 + Flood',
+        set: 'streetSet',
+        mood: 'disaster',
+        defaultCam: { pos: [-14, 2.8, -1.5], look: [-21, 2.0, -10.5] },
+        cam: wrapCam([-14, 2.8, -1.5], [-26, 3.2, -0.5], [-20, 2.0, -10.5]),
+        enter() {
+          P.setAftermath(true);
+          world.setTrafficVisible(false);
+          if (street.refs.train) street.refs.train.visible = false;
+          resetStreetCastVisibility([firefighter, rescuer]);
+          firefighter.placeAt(P.trappedSpot.x, P.trappedSpot.z, 0.1).setAction('wave', { cut: true }).setExpression('sad', false);
+          rescuer.placeAt(-15, -5.5, -Math.PI / 2).setAction('idle', { cut: true }).setExpression('worried', false)
+            .walkTo({ x: -24, z: -5.5 }, { speed: 1.5 });
+        },
+        update(u, t, dt) { P.updateProps(dt, t); },
+        actions: [
+          { label: 'Raise Flood (0.9m)', cls: 'actionBtn', fn: () => P.setFloodLevel(0.9) },
+          { label: 'Normal Flood (0.45m)', fn: () => P.setFloodLevel(0.45) },
+          { label: 'Toggle Engine 31', fn: () => P.setFirehouse(P.firehouseCollapsed.visible ? 'intact' : 'collapsed') },
+        ],
+      },
+      {
+        id: '06_harbor_cloth',
+        label: '6. Harbor + Seated Cloth',
+        set: 'harborSet',
+        mood: 'bright_morning',
+        defaultCam: { pos: [-4.2, 2.0, 7.2], look: [-8.0, 1.1, 4.0] },
+        cam: wrapCam([-4.2, 2.0, 7.2], [-10.8, 2.1, 7.8], [-8.0, 1.1, 3.6]),
+        enter() {
+          const [s0, s1] = P.cardTable.seatSpots;
+          cardP1.placeAt(s0.x, s0.z, Math.PI / 2).setAction('cards', { seatHeight: s0.seatHeight, cut: true }).setExpression('happy', false);
+          cardP2.placeAt(s1.x, s1.z, -Math.PI / 2).setAction('sit', { seatHeight: s1.seatHeight, cut: true }).setExpression('calm', false);
+          diver.placeAt(-3.5, -4.5, Math.PI).setAction('idle', { cut: true }).setExpression('calm', false);
+        },
+        update(u, t, dt) { P.updateProps(dt, t); },
+        actions: [
+          { label: 'Walk Into Harbor Water', cls: 'actionBtn', fn: () => diver.walkTo({ x: -3.5, z: -8.5 }, { speed: 1.4 }) },
+          { label: 'Sit / Stand Cloth Test', fn: () => cardP2.setAction(cardP2.action === 'sit' ? 'idle' : 'sit', { seatHeight: SCALE.seat }) },
+        ],
+      },
+      {
+        id: '07_court_stamp',
+        label: '7. Court + LIABLE Stamp',
+        set: 'deskRoomSet',
+        mood: 'indoor_warm',
+        defaultCam: { pos: [0.3, 1.9, 1.6], look: [0.1, 0.9, -1.4] },
+        cam: wrapCam([0.3, 1.9, 1.6], [0.15, 1.55, 0.35], [0.15, 0.88, -1.45]),
+        enter(ctx, t0) {
+          room.resetStamp().stampAt(t0 + 0.8);
+          judge.placeAt(room.desk.x, room.desk.z - 1.0, 0).setAction('sit', { seatHeight: SCALE.seat, cut: true }).setExpression('focused', false);
+        },
+        update(u, t, dt) { P.updateProps(dt, t); },
+        actions: [
+          { label: 'Slam LIABLE Stamp', cls: 'dangerBtn', fn: () => room.stampAt(director.timeOf(director.currentFrame)) },
+        ],
+      },
+      {
+        id: '08_gag_stage',
+        label: '8. Gag Stage + Finale',
+        set: 'gagStage',
+        mood: 'sunny_finale',
+        defaultCam: { pos: [0, 2.7, 9.2], look: [0.6, 2.3, -2.0] },
+        cam: wrapCam([0, 2.7, 9.2], [0.6, 2.9, 10.6], [0.6, 2.3, -2.0]),
+        enter(ctx, t0) {
+          gag.hideAll();
+          gag.show('pancakes', t0).show('monster', t0 + 0.3).show('hurricane', t0 + 1.0).show('molasses', t0 + 1.7).show('syrupMeter', t0 + 0.2);
+          gag.stampX('monster', t0 + 2.2).stampX('hurricane', t0 + 2.9);
+          P.setPancakePour(t0 + 0.5, 4.5);
+          P.syrupMeter.setLevel(1.0, t0 + 0.6, 1.4);
+          gagHero.placeAt(-2.3, 1.6, 0.35).setAction('idle', { cut: true }).setExpression('shocked', false);
+        },
+        update(u, t, dt) { P.updateProps(dt, t); },
+        actions: [
+          { label: 'Pour Pancakes', cls: 'actionBtn', fn: () => P.setPancakePour(director.timeOf(director.currentFrame), 3.5) },
+          { label: 'Stamp Red Xs', cls: 'dangerBtn', fn: () => { const t = director.timeOf(director.currentFrame); gag.stampX('monster', t).stampX('hurricane', t + 0.4); } },
+          { label: 'Max Meter', fn: () => P.syrupMeter.setLevel(1.0, director.timeOf(director.currentFrame), 0.7) },
+        ],
+      },
+    ].map((p, i) => ({ ...p, start: i * SHOT_DUR, end: (i + 1) * SHOT_DUR }));
+
+    const director = createDirector({
+      scene,
+      camera,
+      renderer,
+      cast,
+      puffs,
+      physics,
+      world,
+      fps: 30,
+      defaultMood: 'bright_morning',
+    }).loadShots(PRESETS);
+
+    /* ─── UI Wiring ─── */
+    const presetBar = document.getElementById('presetBar');
+    const actionBar = document.getElementById('actionBar');
+    const presetLbl = document.getElementById('presetLbl');
+    const scrubber = document.getElementById('scrubber');
+    const timeLbl = document.getElementById('timeLbl');
+    const sfxPill = document.getElementById('sfxPill');
+    const fpsLbl = document.getElementById('fpsLbl');
+    const btnPlay = document.getElementById('btnPlay');
+    const btnCam = document.getElementById('btnCam');
+    const btnGuard = document.getElementById('btnGuard');
+    const btnAspect = document.getElementById('btnAspect');
+    const dock = document.getElementById('dock');
+
+    function resize() {
+      const rect = canvasBox.getBoundingClientRect();
+      const w = Math.max(2, Math.floor(rect.width));
+      const h = Math.max(2, Math.floor(rect.height));
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function selectPreset(idx) {
+      activePresetIdx = idx;
+      const p = PRESETS[idx];
+      presetLbl.textContent = p.label;
+      [...presetBar.children].forEach((b, i) => b.classList.toggle('active', i === idx));
+
+      camera.position.set(...p.defaultCam.pos);
+      controls.target.set(...p.defaultCam.look);
+      controls.update();
+
+      actionBar.innerHTML = '';
+      for (const a of p.actions || []) {
+        const b = document.createElement('button');
+        b.textContent = a.label;
+        if (a.cls) b.className = a.cls;
+        b.onclick = () => { playing = true; btnPlay.textContent = 'Pause'; btnPlay.classList.add('active'); a.fn(); };
+        actionBar.appendChild(b);
+      }
+
+      const f0 = director.frameOf(p.start);
+      const f1 = director.frameOf(p.end) - 1;
+      scrubber.min = f0;
+      scrubber.max = f1;
+      scrubber.value = f0;
+      director.renderFrame(f0);
+    }
+
+    PRESETS.forEach((p, i) => {
+      const b = document.createElement('button');
+      b.textContent = p.label;
+      b.onclick = () => selectPreset(i);
+      presetBar.appendChild(b);
+    });
+
+    btnPlay.onclick = () => {
+      playing = !playing;
+      btnPlay.textContent = playing ? 'Pause' : 'Play';
+      btnPlay.classList.toggle('active', playing);
+    };
+    document.getElementById('btnReplay').onclick = () => selectPreset(activePresetIdx);
+    scrubber.oninput = () => {
+      playing = false;
+      btnPlay.textContent = 'Play';
+      btnPlay.classList.remove('active');
+      director.renderFrame(Number(scrubber.value));
+    };
+
+    btnCam.onclick = () => {
+      camMode = camMode === 'scripted' ? 'orbit' : 'scripted';
+      btnCam.textContent = camMode === 'scripted' ? 'Cam: Scripted' : 'Cam: Free Orbit';
+      btnCam.classList.toggle('active', camMode === 'scripted');
+    };
+    controls.addEventListener('start', () => {
+      if (camMode !== 'orbit') {
+        camMode = 'orbit';
+        btnCam.textContent = 'Cam: Free Orbit';
+        btnCam.classList.remove('active');
+      }
+    });
+
+    btnGuard.onclick = () => {
+      guardOn = !guardOn;
+      btnGuard.textContent = guardOn ? 'No-Clip: ON' : 'No-Clip: OFF';
+      btnGuard.classList.toggle('active', guardOn);
+    };
+
+    btnAspect.onclick = () => {
+      canvasBox.classList.toggle('shorts');
+      const isShorts = canvasBox.classList.contains('shorts');
+      btnAspect.textContent = isShorts ? '9:16 Shorts' : 'Fullscreen';
+      btnAspect.classList.toggle('active', isShorts);
+      resize();
+    };
+
+    document.getElementById('btnCollapse').onclick = (e) => {
+      dock.classList.toggle('collapsed');
+      e.target.textContent = dock.classList.contains('collapsed') ? 'Show UI' : 'Hide UI';
+    };
+
+    /* ─── Contact Sheet QA Modal ─── */
+    const sheetModal = document.getElementById('sheetModal');
+    const sheetGrid = document.getElementById('sheetGrid');
+    document.getElementById('btnSheet').onclick = () => {
+      const prevCam = camMode;
+      camMode = 'scripted';
+      const stills = director.captureContactStills(0.5, 0.85);
+      sheetGrid.innerHTML = '';
+      for (const st of stills) {
+        const card = document.createElement('div');
+        card.className = 'stillCard';
+        card.innerHTML = `<img src="${st.dataUrl}" /><div class="stillMeta"><b>${st.id}</b><span>f${st.frame}</span></div>`;
+        sheetGrid.appendChild(card);
+      }
+      sheetModal.style.display = 'block';
+      camMode = prevCam;
+      selectPreset(activePresetIdx);
+    };
+    document.getElementById('btnCloseSheet').onclick = () => { sheetModal.style.display = 'none'; };
+
+    /* ─── Main 30fps Fixed-Grid Loop ─── */
+    selectPreset(0);
+    let lastNow = performance.now(), acc = 0, fpsCount = 0, fpsTimer = lastNow;
+    function loop(now) {
+      requestAnimationFrame(loop);
+      const realDt = Math.min(0.1, (now - lastNow) / 1000);
+      lastNow = now;
+      fpsCount++;
+      if (now - fpsTimer >= 500) {
+        fpsLbl.textContent = `${Math.round((fpsCount * 1000) / (now - fpsTimer))} fps`;
+        fpsCount = 0; fpsTimer = now;
+      }
+
+      if (camMode === 'orbit') controls.update();
+
+      const p = PRESETS[activePresetIdx];
+      const f0 = director.frameOf(p.start);
+      const f1 = director.frameOf(p.end) - 1;
+
+      if (playing) {
+        acc += realDt;
+        const step = 1 / 30;
+        if (acc >= step) {
+          acc = acc % step;
+          let nextF = (director.currentFrame ?? f0) + 1;
+          if (nextF > f1) nextF = f0;
+          director.renderFrame(nextF);
+          scrubber.value = nextF;
+        } else if (camMode === 'orbit') {
+          renderer.render(scene, camera);
+        }
+      } else if (camMode === 'orbit') {
+        if (guardOn) director.renderFrame(director.currentFrame ?? f0);
+        else renderer.render(scene, camera);
+      }
+
+      const cf = director.currentFrame ?? f0;
+      timeLbl.textContent = `${(director.timeOf(cf) - p.start).toFixed(2)}s · f${cf}`;
+
+      if (world.sfxEvents.length) {
+        const recent = world.sfxEvents.slice(-2).map((e) => `${e.type}@${e.t.toFixed(1)}s`).join(', ');
+        sfxPill.innerHTML = `SFX: <b>${recent}</b>`;
+      }
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
